@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { firestore, firebaseReady } from "../utils/firebase";
+import { CONTACT_MESSAGES_COLLECTION } from "../utils/contactMessagesService";
 // import { useApi } from "../hooks/useApi";
 
 const Contact = () => {
@@ -38,7 +39,7 @@ const Contact = () => {
     setStatus({ type: "", message: "" });
 
     try {
-      const resp = await addDoc(collection(firestore, "contactMessages"), {
+      const resp = await addDoc(collection(firestore, CONTACT_MESSAGES_COLLECTION), {
         fullName: formData?.fullName || "",
         email: formData?.email || "",
         subject: formData?.subject || "Portfolio contact",
