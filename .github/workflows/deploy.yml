@@ -1,0 +1,125 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate required variables and secrets
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GAR_REPOSITORY: ${{ vars.GAR_REPOSITORY }}
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          WEB_ENV_SET: ${{ secrets.WEB_ENV != '' }}
+          FIREBASE_ADMIN_UID_SET: ${{ secrets.FIREBASE_ADMIN_UID != '' }}
+        run: |
+          for key in GCP_PROJECT_ID GCP_REGION GAR_REPOSITORY CLOUD_RUN_SERVICE GCP_WIF_PROVIDER GCP_SERVICE_ACCOUNT; do
+            eval "val=\$$key"
+            if [ -z "$val" ]; then
+              echo "Missing required repository variable: $key" >&2
+              exit 1
+            fi
+          done
+          if [ "$WEB_ENV_SET" != "true" ]; then
+            for key in FIREBASE_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_PROJECT_ID FIREBASE_STORAGE_BUCKET FIREBASE_MESSAGING_SENDER_ID FIREBASE_APP_ID; do
+              eval "val=\$$key"
+              if [ -z "$val" ]; then
+                echo "Missing Firebase config: set secrets.WEB_ENV or repository variable $key" >&2
+                exit 1
+              fi
+            done
+            if [ "$FIREBASE_ADMIN_UID_SET" != "true" ]; then
+              echo "Missing Firebase config: set secrets.WEB_ENV or repository secret FIREBASE_ADMIN_UID" >&2
+              exit 1
+            fi
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+
+      - name: Build and push Docker image
+        env:
+          IMAGE_URI: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY }}/${{ vars.CLOUD_RUN_SERVICE }}:${{ github.sha }}
+          WEB_ENV: ${{ secrets.WEB_ENV }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ vars.FIREBASE_STORAGE_BUCKET }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_ADMIN_UID: ${{ secrets.FIREBASE_ADMIN_UID }}
+        run: |
+          if [ -n "$WEB_ENV" ]; then
+            while IFS= read -r line || [ -n "$line" ]; do
+              line=$(printf '%s' "$line" | tr -d '\r')
+              case "$line" in
+                ''|\#*) continue ;;
+              esac
+              key=${line%%=*}
+              val=${line#*=}
+              key=$(printf '%s' "$key" | xargs)
+              val=$(printf '%s' "$val" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")
+              case "$key" in
+                FIREBASE_API_KEY|FIREBASE_AUTH_DOMAIN|FIREBASE_PROJECT_ID|FIREBASE_STORAGE_BUCKET|FIREBASE_MESSAGING_SENDER_ID|FIREBASE_APP_ID|FIREBASE_ADMIN_UID)
+                  export "$key=$val"
+                  ;;
+              esac
+            done <<< "$WEB_ENV"
+          fi
+
+          for key in FIREBASE_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_PROJECT_ID FIREBASE_STORAGE_BUCKET FIREBASE_MESSAGING_SENDER_ID FIREBASE_APP_ID FIREBASE_ADMIN_UID; do
+            eval "val=\$$key"
+            if [ -z "$val" ]; then
+              echo "Missing Firebase config value: $key" >&2
+              exit 1
+            fi
+          done
+
+          docker build \
+            --build-arg FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --build-arg FIREBASE_AUTH_DOMAIN="$FIREBASE_AUTH_DOMAIN" \
+            --build-arg FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" \
+            --build-arg FIREBASE_STORAGE_BUCKET="$FIREBASE_STORAGE_BUCKET" \
+            --build-arg FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
+            --build-arg FIREBASE_APP_ID="$FIREBASE_APP_ID" \
+            --build-arg FIREBASE_ADMIN_UID="$FIREBASE_ADMIN_UID" \
+            -t "$IMAGE_URI" .
+          docker push "$IMAGE_URI"
+
+      - name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.CLOUD_RUN_SERVICE }}
+          region: ${{ vars.GCP_REGION }}
+          image: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GAR_REPOSITORY }}/${{ vars.CLOUD_RUN_SERVICE }}:${{ github.sha }}
+          flags: --allow-unauthenticated --port=8080

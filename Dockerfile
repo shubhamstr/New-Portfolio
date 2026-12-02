@@ -13,12 +13,27 @@ COPY web/package.json ./web/
 
 RUN npm ci
 
-# Copy workspace config and sources (includes web/.env if present for webpack DefinePlugin)
+# Copy workspace config and sources
 COPY nx.json tsconfig.base.json tsconfig.json ./
 COPY web ./web
 COPY web-e2e ./web-e2e
 
-ENV NODE_ENV=production
+ARG FIREBASE_API_KEY
+ARG FIREBASE_AUTH_DOMAIN
+ARG FIREBASE_PROJECT_ID
+ARG FIREBASE_STORAGE_BUCKET
+ARG FIREBASE_MESSAGING_SENDER_ID
+ARG FIREBASE_APP_ID
+ARG FIREBASE_ADMIN_UID
+
+ENV NODE_ENV=production \
+    FIREBASE_API_KEY=$FIREBASE_API_KEY \
+    FIREBASE_AUTH_DOMAIN=$FIREBASE_AUTH_DOMAIN \
+    FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID \
+    FIREBASE_STORAGE_BUCKET=$FIREBASE_STORAGE_BUCKET \
+    FIREBASE_MESSAGING_SENDER_ID=$FIREBASE_MESSAGING_SENDER_ID \
+    FIREBASE_APP_ID=$FIREBASE_APP_ID \
+    FIREBASE_ADMIN_UID=$FIREBASE_ADMIN_UID
 
 RUN npm run build
 
@@ -32,7 +47,6 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Copy compiled static bundle from builder stage
 COPY --from=builder /app/web/dist /usr/share/nginx/html
 
-EXPOSE 80
+EXPOSE 8080
 
-# Inject runtime FIREBASE_* env vars (e.g. Cloud Run Variables & Secrets) into index.html
-CMD ["sh", "-c", "ENV_PAIRS=''; for k in FIREBASE_API_KEY FIREBASE_AUTH_DOMAIN FIREBASE_PROJECT_ID FIREBASE_STORAGE_BUCKET FIREBASE_MESSAGING_SENDER_ID FIREBASE_APP_ID FIREBASE_ADMIN_UID; do v=$(printenv \"$k\" 2>/dev/null || true); if [ -n \"$v\" ]; then esc=$(printf '%s' \"$v\" | sed 's/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g' | tr -d '\\r\\n'); ENV_PAIRS=\"${ENV_PAIRS}\\\"${k}\\\":\\\"${esc}\\\",\"; fi; done; if [ -n \"$ENV_PAIRS\" ]; then safe=$(printf '%s' \"$ENV_PAIRS\" | sed 's/[\\\\&|]/\\\\&/g'); sed -i \"s|<script id=\\\"runtime-env\\\">.*</script>|<script id=\\\"runtime-env\\\">window.__ENV__={${safe}};</script>|\" /usr/share/nginx/html/index.html; fi; exec nginx -g 'daemon off;'"]
+CMD ["nginx", "-g", "daemon off;"]
