@@ -33,9 +33,10 @@ FIREBASE_PROJECT_ID=your_project_id
 FIREBASE_STORAGE_BUCKET=your_project.appspot.com
 FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id
 FIREBASE_APP_ID=your_app_id
+FIREBASE_ADMIN_UID=your_admin_firebase_uid
 ```
 
-> If you skip this step, the app works fully except the contact form will show a configuration error message.
+> If you skip this step, the app falls back to GitHub raw / local `db.json` for portfolio data, while the contact form and `/admin` panel will show a configuration notice.
 
 ## Development Commands
 
@@ -49,10 +50,6 @@ npm run ui
 App available at: **http://localhost:4500**
 
 HMR (Hot Module Replacement) is enabled via `@pmmmwh/react-refresh-webpack-plugin`.
-
-### Test Route (Local Data)
-
-Navigate to `http://localhost:4500/test` to use `web/src/data/db.json` directly (skips remote GitHub fetch).
 
 ### Build for Production
 
@@ -105,20 +102,22 @@ npx nx typecheck web
 npx nx graph
 ```
 
-## Content Updates (No Code Change Required)
+## Content Updates (Admin Panel & Fallback JSON)
 
-To update portfolio content (skills, projects, social links):
+### Option A: Live Update via `/admin` (Recommended)
+1. Enable **Authentication → Google** in Firebase Console.
+2. Configure **Firestore Security Rules** so `portfolio/{docId}` allows public reads and restricts writes to your Firebase UID.
+3. Navigate to `http://localhost:4500/admin` (or `/admin` in production) and sign in with Google.
+4. On first setup, click **Seed from db.json** → **Save to Firestore**.
+5. Edit Skills, Projects, URLs, or Raw JSON and click **Save to Firestore** (changes go live immediately).
+6. Use **Export db.json** anytime to download an updated copy for Git backup.
 
-1. Edit `web/src/data/db.json`
-2. Commit and push to `main` branch on GitHub
-3. The production site fetches updated data on next page load
-
-The production app fetches from:
+### Option B: Fallback JSON (`web/src/data/db.json`)
+If Firestore is unconfigured or `portfolio/data` does not exist yet, the app falls back to `DB_URL`:
 ```
 https://raw.githubusercontent.com/shubhamstr/New-Portfolio/refs/heads/main/web/src/data/db.json
 ```
-
-This means **content changes do not require a rebuild or redeployment**.
+and finally to the bundled `web/src/data/db.json`.
 
 ## Webpack Dev Server
 
@@ -158,15 +157,13 @@ Nx Cloud is configured (`nxCloudId` in `nx.json`) for distributed caching — **
 1. Make code changes in `web/src/`
 2. Dev server hot-reloads automatically
 3. Test locally at `http://localhost:4500`
-4. Use `/test` route to verify with local data
-5. Run `npx nx lint web` and `npx nx test web` before committing
-6. Push to GitHub — content at `db.json` on `main` is immediately live
+4. Run `npx nx lint web` and `npx nx test web` before committing
+5. Push to GitHub — content updates in Firestore via `/admin` are immediately live
 
 ## Known Dev Environment Gotchas
 
 | Issue | Notes |
 |---|---|
-| Unit tests fail | `app.spec.tsx` checks for `'Welcome @new-portfolio/web'` which no longer exists |
 | Empty hooks dir | `web/src/hooks/` is empty — do not expect a `useApi` hook to exist |
 | `nx-welcome.tsx` in app dir | Unused 31KB file — safe to ignore or delete |
-| Firebase required for contact form | Without `web/.env`, form shows error; rest of app is unaffected |
+| Firebase required for contact & `/admin` | Without `web/.env`, portfolio still renders via fallback `db.json`, while contact form and `/admin` show a config notice |

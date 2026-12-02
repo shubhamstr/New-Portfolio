@@ -13,8 +13,9 @@ The portfolio is structured as a single-page experience with these sections:
 - Tools
 - Contact
 - Footer
+- Admin Panel (`/admin`) — Google login via Firebase Auth to manage portfolio content in Firestore
 
-Portfolio content is loaded from `web/src/data/db.json` in test mode, and from the remote JSON source configured in `web/src/utils/constants.ts` during normal usage.
+Portfolio content is loaded Firestore-first (`portfolio/data`) with automatic fallbacks to the remote GitHub JSON (`DB_URL` in `web/src/utils/constants.ts`) and local `web/src/data/db.json`.
 
 ## Tech Stack
 
@@ -69,12 +70,9 @@ npm run test
 
 ## Data Flow
 
-The UI reads portfolio data from the `skills` store and populates it from a JSON payload.
+The UI reads portfolio data from the `skills` store and populates it via `web/src/utils/portfolioService.ts`:
 
-- Normal runtime: fetches data from the remote URL defined in `web/src/utils/constants.ts`
-- Test route: uses the local fixture in `web/src/data/db.json`
-
-This setup makes it easy to test the app locally without depending on the remote JSON file.
+- Loads from Firebase Firestore (`portfolio/data`) first, falling back to `DB_URL` (`web/src/utils/constants.ts`) and then local `web/src/data/db.json`
 
 ## Deployment Notes
 
@@ -89,18 +87,19 @@ npx nx build web
 npx nx test web
 ```
 
-## Customization
+## Customization & Admin Panel
 
-To update the portfolio content, edit:
+To update portfolio content live without redeploying:
 
-- `web/src/data/db.json`
-- `web/src/utils/constants.ts` if the remote JSON source changes
+1. Enable **Firebase Authentication → Google** and **Firestore** in your Firebase project, and configure `web/.env` (see `web/.env.example`).
+2. Visit `/admin`, sign in with Google, and click **Seed from db.json** → **Save to Firestore** on first setup.
+3. Edit Skills, Projects, URLs, or Raw JSON in `/admin` and save to Firestore (or use **Export db.json** to back up changes to `web/src/data/db.json`).
 
-To enable contact form persistence in Firebase, update:
+To enable contact form persistence and `/admin` in Firebase, update:
 
 - `web/.env`
 - `web/src/utils/firebase.ts`
 
-The form writes new submissions to the `contactMessages` Firestore collection.
+The contact form writes new submissions to the `contactMessages` Firestore collection, and `/admin` reads/writes `portfolio/data`.
 
 To adjust the UI sections, check the components under `web/src/components/`.

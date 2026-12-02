@@ -13,6 +13,7 @@ const firebaseEnvKeys = [
   'FIREBASE_STORAGE_BUCKET',
   'FIREBASE_MESSAGING_SENDER_ID',
   'FIREBASE_APP_ID',
+  'FIREBASE_ADMIN_UID',
 ];
 
 module.exports = {

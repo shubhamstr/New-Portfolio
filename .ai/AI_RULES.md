@@ -22,12 +22,12 @@
 
 - This is a **frontend-only SPA** with no custom backend server. There is no Express or Node.js API server — do not introduce one without explicit discussion.
 - All external data access is done **client-side directly from the browser**:
-  - Portfolio content: `fetch()` from a GitHub raw JSON URL (`DB_URL` in `utils/constants.ts`)
+  - Portfolio content: Firestore-first (`portfolio/data`) with fallback to GitHub raw JSON (`DB_URL` in `utils/constants.ts`) and local `data/db.json` via `utils/portfolioService.ts`
+  - Admin panel (`/admin`): Firebase Auth (`GoogleAuthProvider`) + Firestore `setDoc` to `portfolio/data`
   - Contact form: Firebase Firestore `addDoc` (write-only)
 - The project is an **Nx monorepo** with a single active project: `web`. The `web-e2e` project is a scaffold with no written tests.
-- The app shell is assembled in `web/src/app/app.tsx`. Section components are rendered directly in sequence — there is no dynamic routing or lazy loading.
-- Global state is a **single Zustand store** (`skillsStore`). All fetched portfolio data lives there.
-- `BrowserRouter` from `react-router-dom` wraps the app, but **no `<Route>` definitions exist** — only a `/test` path check in `app.tsx`.
+- The app shell and `<Routes>` live in `web/src/app/app.tsx` (`/`, `/admin`, `*`).
+- Global state is a **single Zustand store** (`skillsStore`), typed via `PortfolioData`. All fetched portfolio data lives there.
 
 **[RECOMMENDED]**
 
@@ -118,7 +118,6 @@ web/src/
   // Use as: skillsData?.skills?.frontend
   ```
 - **Never add a second `fetch` call for portfolio data**. Extend `skillsData` or `db.json` instead.
-- The `/test` route in `app.tsx` serves `data/db.json` locally (bypasses the remote fetch). Use this during development.
 
 **[RECOMMENDED]**
 
@@ -155,7 +154,7 @@ web/src/
   if (!firebaseReady || !firestore) { /* handle gracefully */ return; }
   ```
 - The `getApps()` guard in `firebase.ts` prevents double initialization during HMR — do not remove it.
-- The only Firestore collection is `contactMessages`. Write-only from the client. Never read from it in the frontend.
+- Firestore collections: `contactMessages` (write-only from contact form) and `portfolio` (`data` doc: public read, admin-UID-only write via `/admin`).
 - All Firebase credentials come from environment variables — never hardcode them.
 
 ---
@@ -167,7 +166,7 @@ web/src/
 - All environment variables are defined in `web/.env` (git-ignored). **Never commit this file.**
 - The template is `web/.env.example` — update it when adding new env vars, but never put real values there.
 - Variables are injected at **build time** by webpack `DefinePlugin` as `process.env.FIREBASE_*` references.
-- Supported variables: `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_APP_ID`.
+- Supported variables: `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_STORAGE_BUCKET`, `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_APP_ID`, `FIREBASE_ADMIN_UID` (optional client UID allowlist for `/admin`).
 - When adding a new environment variable:
   1. Add to `web/.env.example` with a placeholder value.
   2. Add to `webpack.config.js` `DefinePlugin` block.
@@ -258,10 +257,10 @@ web/src/
 
 **[EXISTING]**
 
-- There is **no authentication** system. The site is fully public.
-- Firebase Firestore is accessed **anonymously** — no Firebase Auth is used.
-- Do not add authentication without explicit user approval and an architecture discussion.
-- Firestore security rules must be configured in the **Firebase Console** (not in this codebase). Ensure write-only access is enforced for `contactMessages`.
+- Public portfolio routes (`/`, `*`) have **no authentication** and are fully public.
+- The `/admin` route uses **Firebase Authentication (Google Sign-In)** via `GoogleAuthProvider`, plus an optional `FIREBASE_ADMIN_UID` check in `firebase.ts`.
+- Contact form (`contactMessages`) is written **anonymously**.
+- Firestore security rules must be configured in the **Firebase Console** (not in this codebase) to enforce write-only access on `contactMessages` and admin-UID-only writes on `portfolio/data`.
 
 ---
 
@@ -433,5 +432,3 @@ npx nx typecheck web    # TypeScript type check
 npx nx e2e web-e2e      # Cypress E2E (scaffold only)
 npx nx graph            # Nx project dependency graph
 ```
-
-Use `http://localhost:4500/test` during development to load `data/db.json` locally instead of the remote GitHub raw URL.

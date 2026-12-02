@@ -8,37 +8,22 @@ This project has **no custom backend API**. All data interactions are with exter
 
 ## External Data Sources
 
-### 1. Remote JSON Data (Portfolio Content)
+### 1. Portfolio Content (`portfolioService.ts`)
 
 | Attribute | Detail |
 |-----------|--------|
-| **Type** | Public HTTP GET (no auth) |
-| **URL** | `https://raw.githubusercontent.com/shubhamstr/New-Portfolio/refs/heads/main/web/src/data/db.json` |
-| **Defined in** | `web/src/utils/constants.ts` → `DB_URL` |
-| **Called from** | `web/src/app/app.tsx` → `fetchData()` |
-| **Method** | `fetch(DB_URL)` → `res.json()` |
-| **When called** | On component mount, unless route is `/test` |
-| **Response** | Full JSON object; stored in Zustand `skillsStore` |
-| **Error handling** | **None** — no try/catch around the fetch in `app.tsx` (tech debt) |
+| **Primary Source** | Firebase Firestore (`portfolio/data` via `getDoc` / `setDoc`) |
+| **Fallback Source** | Public HTTP GET (`DB_URL` in `web/src/utils/constants.ts`) → local `web/src/data/db.json` |
+| **Defined in** | `web/src/utils/portfolioService.ts` → `loadPortfolioData()`, `savePortfolioToFirestore()` |
+| **Called from** | `web/src/app/app.tsx` (read on mount) and `web/src/components/Admin.tsx` (read/write) |
+| **When called** | On mount (`loadPortfolioData()`), or manually in `/admin` |
+| **Response** | Normalized `PortfolioData` (`{ skills, URLs, projects }`), stored in Zustand `skillsStore` |
+| **Error handling** | `try/catch` per source with automatic fallback to GitHub raw JSON and local `db.json` |
 
-**Fetch logic in `app.tsx`**:
-```typescript
-const fetchData = async () => {
-  const res = await fetch(DB_URL);
-  const data = await res.json();
-  setSkillsData(data);
-};
-
-useEffect(() => {
-  if (isTestRoute) {
-    setSkillsData(dbData);  // local JSON import
-    return;
-  }
-  fetchData();
-}, [isTestRoute, setSkillsData]);
-```
-
-> ⚠️ **Risk**: If the GitHub raw URL is unavailable or rate-limited, the app will silently fail to populate content (no loading state, no error boundary).
+**Load chain in `portfolioService.ts`**:
+1. Try `fetchPortfolioFromFirestore()` (`portfolio/data`) → if exists, return (`'firestore'`)
+2. Else try `fetch(DB_URL)` → if `res.ok`, return (`'github-raw'`)
+3. Else return normalized local `db.json` (`'local-fallback'`)
 
 ---
 
@@ -124,9 +109,10 @@ That server has been **removed** in favor of the GitHub raw JSON approach. The `
 
 ## Authentication
 
-- **None** on the portfolio site itself
-- Firebase Firestore: anonymous client-side writes (no Firebase Auth)
-- Firestore security rules must be configured in the Firebase Console (not in this repo)
+- **Public portfolio routes (`/`, `*`)**: No authentication required
+- **Admin route (`/admin`)**: Firebase Authentication with `GoogleAuthProvider` (`signInWithPopup`) + optional `FIREBASE_ADMIN_UID` client check
+- **Firestore writes to `portfolio/data`**: Protected by Firebase Auth + Firestore Security Rules in the Firebase Console
+- **Contact form (`contactMessages`)**: Anonymous client-side `addDoc` writes (write-only via Firestore Security Rules)
 
 ---
 
@@ -134,6 +120,8 @@ That server has been **removed** in favor of the GitHub raw JSON approach. The `
 
 | Interaction | Error Handling |
 |-------------|---------------|
-| Remote JSON fetch | ❌ None — unhandled promise rejection possible |
-| Firebase Firestore write | ✅ try/catch with UI feedback |
+| Portfolio data load (`loadPortfolioData`) | ✅ `try/catch` with Firestore → GitHub raw → local `db.json` fallback |
+| Portfolio Firestore write (`savePortfolioToFirestore`) | ✅ Validates schema, catches errors with UI feedback in `Admin.tsx` |
+| Firebase Auth (`signInWithPopup` / `signOut`) | ✅ `try/catch` with UI feedback in `Admin.tsx` |
+| Firebase Firestore contact write | ✅ `try/catch` with UI feedback in `Contact.tsx` |
 | Firebase unconfigured | ✅ Guarded by `firebaseReady` flag |

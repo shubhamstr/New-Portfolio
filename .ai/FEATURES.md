@@ -27,21 +27,20 @@ All features are implemented in the `web/` Nx project under `web/src/`.
 
 ---
 
-## 2. Remote Data Loading
+## 2. Portfolio Data Loading (Firestore-First with Fallback)
 
 **Status**: ✅ Implemented
 
 **Implementation**:
-- `App.tsx` calls `fetch(DB_URL)` on mount, stores result in Zustand `skillsStore`
-- `DB_URL` is the GitHub raw URL to `web/src/data/db.json` on `main` branch
-- Local fallback: if route is `/test`, uses imported `dbData` (the same local JSON)
-- No loading state, no error state — components silently render nothing until data arrives
+- `App.tsx` calls `loadPortfolioData()` on mount and stores result + source origin in Zustand `skillsStore`
+- Loads from Firestore (`portfolio/data`) first, falls back to `DB_URL` (`web/src/data/db.json` on GitHub `main`), and finally falls back to bundled `db.json`
 
 **Files**:
-- `web/src/app/app.tsx` — `fetchData()`, `useEffect` orchestration
-- `web/src/utils/constants.ts` — `DB_URL`
-- `web/src/data/db.json` — local fixture / source of truth
-- `web/src/store/skillsStore.ts` — Zustand store
+- `web/src/app/app.tsx` — `useEffect` orchestration & `<Routes>`
+- `web/src/utils/portfolioService.ts` — `loadPortfolioData()`, `normalizePortfolioData()`, `validatePortfolioData()`
+- `web/src/utils/constants.ts` — `DB_URL` fallback
+- `web/src/data/db.json` — local seed / fallback fixture
+- `web/src/store/skillsStore.ts` — typed Zustand store
 
 **Dependencies**: All section components depend on `skillsStore` being populated
 
@@ -182,6 +181,23 @@ All features are implemented in the `web/` Nx project under `web/src/`.
 **Files**: `web/src/components/Footer.tsx`
 
 **Dependencies**: External streak stats service
+
+---
+
+## 11. Admin Panel (`/admin`)
+
+**Status**: ✅ Implemented (Firebase Auth + Firestore-dependent)
+
+**Implementation**:
+- Accessible at `/admin` via `react-router-dom` `<Routes>` in `app.tsx`
+- Authenticated via Firebase Auth Google Sign-In (`signInWithPopup` + `GoogleAuthProvider`), with optional `FIREBASE_ADMIN_UID` client guard
+- Displays signed-in user info and copyable Firebase UID
+- Structured editor tabs for **Skills** (6 categories), **Projects** (filter, reorder, add/edit/delete, `featured`/`others`/`tools`, `visible`, `inProgress`, single or multi `githubLink`), **URLs**, and **Raw JSON** with live schema validation
+- Toolbar actions: **Reload Firestore**, **Seed from `db.json`**, **Export `db.json`**, and **Save to Firestore** (updates `portfolio/data` and live Zustand store)
+
+**Files**: `web/src/components/Admin.tsx`, `web/src/utils/firebase.ts`, `web/src/utils/portfolioService.ts`
+
+**Dependencies**: Firebase Auth (Google), Firebase Firestore, `web/.env` vars, `skillsStore`
 
 ---
 

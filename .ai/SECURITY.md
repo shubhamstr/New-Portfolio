@@ -2,9 +2,11 @@
 
 ## Authentication & Authorization
 
-- **No authentication** system exists on the portfolio site
-- **No authorization** — the site is fully public
-- Firebase Firestore is accessed **anonymously** from the browser (no Firebase Auth)
+- **Public portfolio (`/`, `*`)**: Fully public, no login required
+- **Admin panel (`/admin`)**: Protected by **Firebase Authentication (Google Sign-In via `GoogleAuthProvider`)**
+- **Client-side UID check**: Optional `FIREBASE_ADMIN_UID` env var restricts `/admin` UI access to a specific Firebase user UID
+- **Server-side enforcement**: Real write protection for `portfolio/data` **must** be enforced in Firestore Security Rules in the Firebase Console (`request.auth.uid == "<YOUR_FIREBASE_UID>"`)
+- **Contact form (`contactMessages`)**: Accessed anonymously for write-only submissions
 
 ## Secrets Management
 
@@ -20,6 +22,7 @@ Firebase configuration values are **secrets** and must never be committed to ver
 | `FIREBASE_STORAGE_BUCKET` | Storage bucket |
 | `FIREBASE_MESSAGING_SENDER_ID` | Messaging sender ID |
 | `FIREBASE_APP_ID` | Firebase App ID |
+| `FIREBASE_ADMIN_UID` | Optional Firebase Auth UID allowlist for `/admin` UI access |
 
 **Storage**:
 - Development: `web/.env` (listed in `.gitignore` — **must not be committed**)
@@ -56,6 +59,12 @@ The following are correctly excluded from git:
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /portfolio/{docId} {
+      allow read: if true;
+      allow write: if request.auth != null
+                   && request.auth.uid == "REPLACE_WITH_YOUR_FIREBASE_UID";
+    }
+
     match /contactMessages/{docId} {
       allow write: if request.resource.data.keys().hasAll(['fullName', 'email', 'message'])
                    && request.resource.data.fullName is string
@@ -69,7 +78,8 @@ service cloud.firestore {
 
 ## Data Exposure
 
-- **Portfolio content** (`db.json`) is fully public — hosted on GitHub raw URL, no auth required. This is intentional.
+- **Portfolio content** (`portfolio/data` in Firestore and `db.json`) is intentionally public
+- **Admin edits** require Google sign-in via Firebase Auth and matching UID in Firestore Security Rules
 - **Contact submissions** are write-only from the client — the portfolio never reads back from Firestore
 - **Firebase config** is embedded in the JS bundle (expected, acceptable for client SDK)
 - **Hero image** is a local asset served with the bundle
@@ -112,8 +122,8 @@ console.log("Contact message saved with ID:", resp);
 
 | Risk | Severity | Notes |
 |---|---|---|
-| No Firestore security rules in repo | **High** | Must be set in Firebase Console |
+| No Firestore security rules in repo | **High** | Must be set in Firebase Console for both `portfolio` and `contactMessages` |
 | No contact form validation | **Medium** | Browser-only validation |
 | Console.log of form data | **Low** | Minor info disclosure |
-| Remote JSON fetch — no error handling | **Low** | Availability risk, not security risk |
+| Portfolio data fetch error handling | **Resolved** | `loadPortfolioData` catches errors and falls back to GitHub raw / local `db.json` |
 | Firebase API key in bundle | **Informational** | Expected for Firebase client SDK |

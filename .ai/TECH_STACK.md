@@ -49,13 +49,13 @@ A single Zustand store holds all fetched portfolio data (`skillsData`) and is co
 |------------|---------|------|
 | **react-router-dom** | 6.29.0 | Client-side routing (BrowserRouter wraps app) |
 
-> **Current state**: Routing is installed and `BrowserRouter` is active, but **no `<Route>` definitions exist** — the route configuration is commented out. The only active route logic is the `/test` check in `app.tsx`.
+> **Current state**: `BrowserRouter` and `<Routes>` are active in `app.tsx` with routes `/`, `/admin`, and `*`.
 
 ## External Services / SDKs
 
 | Technology | Version | Role |
 |------------|---------|------|
-| **Firebase** | ^12.12.1 | Firestore for contact form persistence |
+| **Firebase** | ^12.12.1 | Firestore (`portfolio/data` & `contactMessages`) and Auth (Google Sign-In for `/admin`) |
 | **dotenv** | ^17.4.2 | Loads `web/.env` into `process.env` at build time (via webpack config) |
 
 ## Testing

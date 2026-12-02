@@ -1,4 +1,4 @@
-import { useSkillsStore } from '../store/skillsStore';
+import { SkillCategoryKey, useSkillsStore } from '../store/skillsStore';
 
 type SkillItem = {
   name: string;
@@ -7,7 +7,7 @@ type SkillItem = {
 };
 
 type CategoryConfig = {
-  key: string;
+  key: SkillCategoryKey;
   title: string;
   icon: string;
   iconBg: string;
