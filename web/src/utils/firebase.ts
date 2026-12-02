@@ -2,20 +2,60 @@ import { initializeApp, getApps } from 'firebase/app';
 import { GoogleAuthProvider, getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
+type RuntimeEnv = Partial<
+  Record<
+    | 'FIREBASE_API_KEY'
+    | 'FIREBASE_AUTH_DOMAIN'
+    | 'FIREBASE_PROJECT_ID'
+    | 'FIREBASE_STORAGE_BUCKET'
+    | 'FIREBASE_MESSAGING_SENDER_ID'
+    | 'FIREBASE_APP_ID'
+    | 'FIREBASE_ADMIN_UID',
+    string
+  >
+>;
+
+const getEnvValue = (
+  key: keyof RuntimeEnv,
+  buildTimeValue?: string
+): string => {
+  const runtimeValue =
+    typeof window !== 'undefined'
+      ? (window as Window & { __ENV__?: RuntimeEnv }).__ENV__?.[key]
+      : undefined;
+
+  if (typeof runtimeValue === 'string' && runtimeValue.trim()) {
+    return runtimeValue.trim();
+  }
+  return (buildTimeValue ?? '').trim();
+};
+
 const firebaseConfig = {
-  apiKey: process.env.FIREBASE_API_KEY ?? '',
-  authDomain: process.env.FIREBASE_AUTH_DOMAIN ?? '',
-  projectId: process.env.FIREBASE_PROJECT_ID ?? '',
-  storageBucket: process.env.FIREBASE_STORAGE_BUCKET ?? '',
-  messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID ?? '',
-  appId: process.env.FIREBASE_APP_ID ?? '',
+  apiKey: getEnvValue('FIREBASE_API_KEY', process.env.FIREBASE_API_KEY),
+  authDomain: getEnvValue(
+    'FIREBASE_AUTH_DOMAIN',
+    process.env.FIREBASE_AUTH_DOMAIN
+  ),
+  projectId: getEnvValue('FIREBASE_PROJECT_ID', process.env.FIREBASE_PROJECT_ID),
+  storageBucket: getEnvValue(
+    'FIREBASE_STORAGE_BUCKET',
+    process.env.FIREBASE_STORAGE_BUCKET
+  ),
+  messagingSenderId: getEnvValue(
+    'FIREBASE_MESSAGING_SENDER_ID',
+    process.env.FIREBASE_MESSAGING_SENDER_ID
+  ),
+  appId: getEnvValue('FIREBASE_APP_ID', process.env.FIREBASE_APP_ID),
 };
 
 const isConfigured = Object.values(firebaseConfig).every(
   (value) => value && !String(value).startsWith('REPLACE_WITH_')
 );
 
-const rawAdminUid = (process.env.FIREBASE_ADMIN_UID ?? '').trim();
+const rawAdminUid = getEnvValue(
+  'FIREBASE_ADMIN_UID',
+  process.env.FIREBASE_ADMIN_UID
+);
 
 export const firebaseAdminUid =
   rawAdminUid && !rawAdminUid.startsWith('REPLACE_WITH_') ? rawAdminUid : '';
